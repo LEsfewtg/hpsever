@@ -1,0 +1,102 @@
+-- ⚡ Auto Server Hop (Set sẵn thời gian + Countdown UI)
+local Players = game:GetService("Players")
+local TeleportService = game:GetService("TeleportService")
+local HttpService = game:GetService("HttpService")
+
+local LocalPlayer = Players.LocalPlayer
+local PlaceID = game.PlaceId
+
+-- 🕒 Thời gian hop cố định (ví dụ: 600 giây = 10 phút)
+getgenv().TimeDelay = 3600
+
+local countdown = getgenv().TimeDelay
+local AllIDs = {}
+local foundAnything = ""
+local actualHour = os.date("!*t").hour
+
+-- Hàm Hop
+local function Hop()
+    local Site;
+    if foundAnything == "" then
+        Site = HttpService:JSONDecode(game:HttpGet('https://games.roblox.com/v1/games/' .. PlaceID .. '/servers/Public?sortOrder=Asc&limit=100'))
+    else
+        Site = HttpService:JSONDecode(game:HttpGet('https://games.roblox.com/v1/games/' .. PlaceID .. '/servers/Public?sortOrder=Asc&limit=100&cursor=' .. foundAnything))
+    end
+    
+    if Site.nextPageCursor and Site.nextPageCursor ~= "null" and Site.nextPageCursor ~= nil then
+        foundAnything = Site.nextPageCursor
+    end
+
+    local num = 0
+    for i,v in pairs(Site.data) do
+        local Possible = true
+        local ID = tostring(v.id)
+
+        if tonumber(v.maxPlayers) > tonumber(v.playing) then
+            for _,Existing in pairs(AllIDs) do
+                if num ~= 0 then
+                    if ID == tostring(Existing) then
+                        Possible = false
+                    end
+                else
+                    if tonumber(actualHour) ~= tonumber(Existing) then
+                        pcall(function()
+                            AllIDs = {}
+                            table.insert(AllIDs, actualHour)
+                        end)
+                    end
+                end
+                num = num + 1
+            end
+
+            if Possible == true then
+                table.insert(AllIDs, ID)
+                pcall(function()
+                    TeleportService:TeleportToPlaceInstance(PlaceID, ID, LocalPlayer)
+                end)
+                wait(4)
+            end
+        end
+    end
+end
+
+-- =======================
+-- 📌 UI Rayfield
+-- =======================
+local Rayfield = loadstring(game:HttpGet('https://sirius.menu/rayfield'))()
+
+local Window = Rayfield:CreateWindow({
+   Name = "⚡ Auto Server Hop",
+   LoadingTitle = "Auto Hop",
+   LoadingSubtitle = "by GPT",
+   ConfigurationSaving = {
+      Enabled = false
+   },
+})
+
+local Tab = Window:CreateTab("Main", 4483362458)
+
+-- Label countdown
+local CountdownLabel = Tab:CreateLabel("⏳ Còn: "..countdown.." giây")
+
+-- Nút hop ngay
+Tab:CreateButton({
+   Name = "⚡ Hop ngay lập tức",
+   Callback = function()
+       Hop()
+       countdown = getgenv().TimeDelay -- reset sau khi hop
+   end,
+})
+
+-- 🔁 Auto loop: countdown + hop
+spawn(function()
+    while task.wait(1) do
+        if countdown > 0 then
+            countdown = countdown - 1
+        else
+            Hop()
+            countdown = getgenv().TimeDelay
+        end
+        CountdownLabel:Set("⏳ Còn: "..countdown.." giây")
+    end
+end)
